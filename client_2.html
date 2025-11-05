@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Chat – Client 2</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { font-family: system-ui, sans-serif; }
+    body { margin: 0; display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+    header { padding: .75rem 1rem; border-bottom: 1px solid #ddd; }
+    #log { padding: 1rem; overflow-y: auto; background: #f7f7f7; }
+    .msg { max-width: 70%; margin: .25rem 0; padding: .5rem .75rem; border-radius: 12px; }
+    .me { margin-left: auto; background: #d7fdd7; }
+    .other { margin-right: auto; background: #fff; }
+    .meta { font-size: .75rem; opacity: .7; margin-bottom: .1rem; }
+    footer { display: grid; grid-template-columns: 1fr auto; gap: .5rem; padding: .75rem; border-top: 1px solid #ddd; background: #fff; }
+    input, button { font-size: 1rem; padding: .6rem .8rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Chat – Client 2</strong>
+    <span id="status" style="opacity:.7;margin-left:.5rem;">Verbinde…</span>
+  </header>
+
+  <main id="log"></main>
+
+  <footer>
+    <input id="text" placeholder="Nachricht eingeben und Enter drücken…" autocomplete="off" />
+    <button id="send">Senden</button>
+  </footer>
+
+  <script>
+    const username = "Client2";
+    const ws = new WebSocket("ws://localhost:9001");
+
+    const status = (s)=> document.getElementById("status").textContent = s;
+    const logEl = document.getElementById("log");
+    const input = document.getElementById("text");
+    const sendBtn = document.getElementById("send");
+
+    function addMsg({from, text, ts}) {
+      const wrap = document.createElement("div");
+      wrap.className = "msg " + (from === username ? "me" : "other");
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const time = new Date(ts*1000 || Date.now()).toLocaleTimeString();
+      meta.textContent = `${from} • ${time}`;
+      const body = document.createElement("div");
+      body.textContent = text;
+      wrap.appendChild(meta);
+      wrap.appendChild(body);
+      logEl.appendChild(wrap);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    ws.addEventListener("open", () => {
+      status("Verbunden");
+      ws.send(JSON.stringify({ type: "register", username }));
+    });
+
+    ws.addEventListener("close", ()=> status("Getrennt"));
+    ws.addEventListener("error", ()=> status("Fehler"));
+
+    ws.addEventListener("message", (ev) => {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === "registered") {
+        addMsg({from: "System", text: `Angemeldet als ${msg.username}`, ts: Date.now()/1000});
+      }
+      if (msg.type === "chat") {
+        addMsg(msg);
+      }
+    });
+
+    function sendNow() {
+      const text = input.value.trim();
+      if (!text || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: "chat", text, ts: Date.now()/1000 }));
+      input.value = "";
+      input.focus();
+    }
+
+    input.addEventListener("keydown", (e)=> { if (e.key === "Enter") sendNow(); });
+    sendBtn.addEventListener("click", sendNow);
+  </script>
+</body>
+</html>
